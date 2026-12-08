@@ -1,0 +1,133 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User profile and authentication info",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 50 },
+        "bio": { "type": "string", "maxLength": 300 },
+        "avatar_url": { "type": "string", "maxLength": 500 },
+        "is_admin": { "type": "boolean" },
+        "is_premium": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "username"]
+    },
+    "Poll": {
+      "title": "Poll or Matchup",
+      "description": "Community poll, matchup, or post",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "maxLength": 50 },
+        "totalVotes": { "type": "integer" },
+        "hostName": { "type": "string", "maxLength": 50 },
+        "user_id": { "type": "string", "maxLength": 128 },
+        "media_type": { "type": "string", "maxLength": 20 },
+        "media_url": { "type": "string", "maxLength": 500 },
+        "is_spotlight": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Comment on a poll",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "poll_id": { "type": "string", "maxLength": 128 },
+        "user_id": { "type": "string", "maxLength": 128 },
+        "username": { "type": "string", "maxLength": 50 },
+        "text": { "type": "string", "maxLength": 500 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "poll_id", "text"]
+    },
+    "Vote": {
+      "title": "Vote",
+      "description": "User vote on a poll",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string", "maxLength": 128 },
+        "tournament_id": { "type": "integer" },
+        "selected_option": { "type": "string", "maxLength": 20 },
+        "candidate_option": { "type": "string", "maxLength": 20 }
+      },
+      "required": ["user_id", "tournament_id"]
+    },
+    "Follow": {
+      "title": "Follow",
+      "description": "User follow relation",
+      "type": "object",
+      "properties": {
+        "follower_id": { "type": "string", "maxLength": 128 },
+        "following_id": { "type": "string", "maxLength": 128 },
+        "following_username": { "type": "string", "maxLength": 50 }
+      },
+      "required": ["follower_id", "following_id"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Direct message between users",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sender_id": { "type": "string", "maxLength": 128 },
+        "receiver_id": { "type": "string", "maxLength": 128 },
+        "text": { "type": "string", "maxLength": 1000 },
+        "sender_username": { "type": "string", "maxLength": 50 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sender_id", "receiver_id", "text"]
+    },
+    "TasteMatchRequest": {
+      "title": "Taste Match Request",
+      "description": "Two-way taste matcher request",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "from_user_id": { "type": "string", "maxLength": 128 },
+        "to_user_id": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "similarity": { "type": "number" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "from_user_id", "to_user_id"]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": {
+      "schema": "User",
+      "description": "User profiles collection"
+    },
+    "/polls/{pollId}": {
+      "schema": "Poll",
+      "description": "Polls collection"
+    },
+    "/comments/{commentId}": {
+      "schema": "Comment",
+      "description": "Comments collection"
+    },
+    "/votes/{voteId}": {
+      "schema": "Vote",
+      "description": "Votes collection"
+    },
+    "/follows/{followId}": {
+      "schema": "Follow",
+      "description": "Follows collection"
+    },
+    "/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Messages collection"
+    },
+    "/taste_requests/{requestId}": {
+      "schema": "TasteMatchRequest",
+      "description": "Taste match requests collection"
+    }
+  }
+}

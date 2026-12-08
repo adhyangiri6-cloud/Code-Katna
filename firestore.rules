@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    match /profiles/{userId} {
+      allow read: if true;
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    match /polls/{pollId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn() && resource.data.user_id == request.auth.uid;
+    }
+
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if isSignedIn();
+      allow delete: if isSignedIn() && resource.data.user_id == request.auth.uid;
+    }
+
+    match /votes/{voteId} {
+      allow read: if true;
+      allow create, update, delete: if isSignedIn() && (resource == null || resource.data.user_id == request.auth.uid || request.resource.data.user_id == request.auth.uid);
+    }
+
+    match /follows/{followId} {
+      allow read: if true;
+      allow create, delete: if isSignedIn();
+    }
+
+    match /messages/{messageId} {
+      allow read: if isSignedIn() && (resource.data.sender_id == request.auth.uid || resource.data.receiver_id == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.sender_id == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.sender_id == request.auth.uid;
+    }
+
+    match /taste_requests/{requestId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
+    }
+  }
+}
