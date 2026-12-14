@@ -28,6 +28,7 @@ import {
   Shield,
   ShieldCheck,
   MapPin,
+  Trash2,
   Zap
 } from 'lucide-react';
 
@@ -165,6 +166,8 @@ interface LivePollingGridProps {
   onUnfollow?: (followingId: string) => void;
   comments?: DbComment[];
   onAddComment?: (pollId: string, text: string) => void;
+  onDeleteComment?: (commentId: string) => void;
+  onRetryFactCheck?: (commentId: string) => void;
   onTransmitPoll?: (poll: Poll) => void;
   onDeletePoll?: (pollId: string, creatorId: string) => void;
   onActivateSpotlight?: (pollId: string) => void;
@@ -190,6 +193,8 @@ export default function LivePollingGrid({
   onUnfollow,
   comments = [],
   onAddComment,
+  onDeleteComment,
+  onRetryFactCheck,
   onTransmitPoll,
   onDeletePoll,
   onActivateSpotlight,
@@ -961,7 +966,15 @@ export default function LivePollingGrid({
                               pollComments.map((comment) => {
                                 const isCommenterAdmin = comment.username?.toUpperCase() === 'ADHYANGIRI6' || comment.username?.toUpperCase() === 'ARENA_MOD_X';
                                 const commentUserClean = (comment.username || 'FAN').toUpperCase();
-                                const isSelfComment = currentUser?.username?.toUpperCase() === commentUserClean;
+                                const isSelfComment =
+                                  Boolean(currentUser) &&
+                                  (currentUser?.username?.toUpperCase() === commentUserClean ||
+                                    (Boolean(currentUser?.id) && comment.user_id === currentUser?.id));
+                                const isCurrentUserAdmin =
+                                  currentUser?.is_admin === true ||
+                                  currentUser?.username?.toUpperCase() === 'ADHYANGIRI6' ||
+                                  currentUser?.username?.toUpperCase() === 'ARENA_MOD_X';
+                                const canDeleteComment = Boolean(onDeleteComment) && (isSelfComment || isSelfHost || isCurrentUserAdmin);
                                 const isFollowingCommenter = isUserFollowing(commentUserClean);
 
                                 return (
@@ -1002,28 +1015,48 @@ export default function LivePollingGrid({
                                           )}
                                         </div>
 
-                                        {/* Follow option for commenter */}
-                                        {!isSelfComment && onFollow && onUnfollow && (
-                                          <button
-                                            onClick={() => {
-                                              sounds.playTick();
-                                              if (isFollowingCommenter) {
-                                                onUnfollow(commentUserClean);
-                                              } else {
-                                                onFollow(commentUserClean, commentUserClean);
-                                              }
-                                            }}
-                                            className="text-[9px] text-pink-500 hover:text-pink-600 font-bold"
-                                          >
-                                            {isFollowingCommenter ? 'Following' : '+ Follow'}
-                                          </button>
-                                        )}
+                                        <div className="flex items-center gap-2 shrink-0">
+                                          {/* Follow option for commenter */}
+                                          {!isSelfComment && onFollow && onUnfollow && (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                sounds.playTick();
+                                                if (isFollowingCommenter) {
+                                                  onUnfollow(commentUserClean);
+                                                } else {
+                                                  onFollow(commentUserClean, commentUserClean);
+                                                }
+                                              }}
+                                              className="text-[9px] text-pink-500 hover:text-pink-600 font-bold cursor-pointer"
+                                            >
+                                              {isFollowingCommenter ? 'Following' : '+ Follow'}
+                                            </button>
+                                          )}
+
+                                          {/* Delete comment button */}
+                                          {canDeleteComment && (
+                                            <button
+                                              type="button"
+                                              onClick={() => onDeleteComment?.(comment.id)}
+                                              title="Delete comment"
+                                              aria-label="Delete comment"
+                                              className="inline-flex items-center gap-0.5 text-[9px] font-bold text-gray-400 hover:text-rose-600 hover:bg-rose-50 px-1.5 py-0.5 rounded-full transition-colors cursor-pointer"
+                                            >
+                                              <Trash2 className="w-3 h-3" />
+                                              <span>Delete</span>
+                                            </button>
+                                          )}
+                                        </div>
                                       </div>
 
                                       <p className="text-xs text-gray-700 leading-relaxed break-words font-medium">
                                         {comment.text}
                                       </p>
-                                      <CommentFactCheckBadge factCheck={comment.fact_check} />
+                                      <CommentFactCheckBadge
+                                        factCheck={comment.fact_check}
+                                        onRetry={onRetryFactCheck ? () => onRetryFactCheck(comment.id) : undefined}
+                                      />
                                     </div>
                                   </div>
                                 );

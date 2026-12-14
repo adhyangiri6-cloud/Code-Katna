@@ -257,6 +257,17 @@ export function saveMatchupVote(
 // 4. COMMENTS PERSISTENCE
 // ----------------------------------------------------
 const COMMENTS_KEY = 'vote_arena_comments';
+const DELETED_COMMENTS_KEY = 'vote_arena_deleted_comments';
+
+function getDeletedCommentIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DELETED_COMMENTS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return new Set();
+  }
+}
 
 export const INITIAL_SEEDED_COMMENTS: DbComment[] = [
   { id: 'c-seed-1', poll_id: 'movie-2026', user_id: 'ARENA_MOD_X', text: 'NEO TOKYO RECON IS REVOLUTIONARY!', created_at: new Date(Date.now() - 3600000).toISOString(), username: 'ARENA_MOD_X', avatar: 'MOD' },
@@ -266,14 +277,18 @@ export const INITIAL_SEEDED_COMMENTS: DbComment[] = [
 ];
 
 export function loadComments(): DbComment[] {
+  const deletedIds = getDeletedCommentIds();
   try {
     const raw = localStorage.getItem(COMMENTS_KEY);
     if (raw) {
       const parsed: DbComment[] = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        // Merge with seed comments if missing
+      if (Array.isArray(parsed)) {
         const map = new Map<string, DbComment>();
-        [...INITIAL_SEEDED_COMMENTS, ...parsed].forEach(c => map.set(c.id, c));
+        [...INITIAL_SEEDED_COMMENTS, ...parsed].forEach(c => {
+          if (!deletedIds.has(c.id)) {
+            map.set(c.id, c);
+          }
+        });
         return Array.from(map.values()).sort(
           (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
         );
@@ -281,10 +296,11 @@ export function loadComments(): DbComment[] {
     }
   } catch {}
 
+  const initial = INITIAL_SEEDED_COMMENTS.filter(c => !deletedIds.has(c.id));
   try {
-    localStorage.setItem(COMMENTS_KEY, JSON.stringify(INITIAL_SEEDED_COMMENTS));
+    localStorage.setItem(COMMENTS_KEY, JSON.stringify(initial));
   } catch {}
-  return INITIAL_SEEDED_COMMENTS;
+  return initial;
 }
 
 export function saveComment(comment: DbComment): DbComment[] {
@@ -317,6 +333,23 @@ export function updateCommentFactCheck(
     );
   } catch (e) {
     console.warn('Failed to update comment fact-check in localStorage:', e);
+  }
+  return updated;
+}
+
+export function deleteComment(commentId: string): DbComment[] {
+  const current = loadComments();
+  const updated = current.filter(c => c.id !== commentId);
+  try {
+    const deletedIds = getDeletedCommentIds();
+    deletedIds.add(commentId);
+    localStorage.setItem(DELETED_COMMENTS_KEY, JSON.stringify(Array.from(deletedIds)));
+    localStorage.setItem(COMMENTS_KEY, JSON.stringify(updated));
+    window.dispatchEvent(
+      new CustomEvent('vote-arena-comments-updated', { detail: { deletedCommentId: commentId } })
+    );
+  } catch (e) {
+    console.warn('Failed to delete comment from localStorage:', e);
   }
   return updated;
 }

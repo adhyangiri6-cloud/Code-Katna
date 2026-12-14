@@ -28,6 +28,7 @@ import {
   loadComments,
   saveComment,
   updateCommentFactCheck,
+  deleteComment,
   getPollLikes,
   getStoredProfiles,
   saveUserProfile,
@@ -1848,36 +1849,7 @@ export default function App() {
     }
   };
 
-  const handleAddComment = async (pollId: string, text: string) => {
-    if (!currentUser) {
-      sounds.playError();
-      triggerSafetyToast('Please sign in to post public comments on Velgre.');
-      return;
-    }
-    const trimmedText = text.trim();
-    if (!trimmedText) return;
-
-    const userId = currentUser.id || 'guest';
-    const wordCount = trimmedText.split(/\s+/).filter(Boolean).length;
-    const mightContainClaim = trimmedText.length >= 14 && wordCount >= 3;
-
-    const newComment: DbComment = {
-      id: `c-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      poll_id: pollId,
-      user_id: userId,
-      text: trimmedText,
-      created_at: new Date().toISOString(),
-      username: currentUser.username,
-      avatar: currentUser.avatar,
-      fact_check: mightContainClaim ? { status: 'PENDING' } : undefined
-    };
-
-    const updated = saveComment(newComment);
-    setComments(updated);
-    sounds.playPunchyCTA();
-    addHistoryItem('TRANSMITTED COMMENT', `Posted comment on arena stream ID: ${pollId}.`);
-
-    // Run backend AI fact-checker asynchronously with post caption context
+  const runCommentFactCheck = async (commentId: string, pollId: string, commentText: string) => {
     const parentPoll = polls.find(p => p.id === pollId);
     const postCaption = parentPoll
       ? [parentPoll.title, parentPoll.description].filter(Boolean).join(' — ')
@@ -1888,13 +1860,13 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          commentText: trimmedText,
+          commentText,
           postCaption
         })
       });
 
       if (!response.ok) {
-        const cleared = updateCommentFactCheck(newComment.id, { status: 'ERROR' });
+        const cleared = updateCommentFactCheck(commentId, { status: 'ERROR' });
         setComments(cleared);
         return;
       }
@@ -1916,13 +1888,63 @@ export default function App() {
             checkedAt: data.checkedAt
           };
 
-      const withFactCheck = updateCommentFactCheck(newComment.id, factCheckResult);
+      const withFactCheck = updateCommentFactCheck(commentId, factCheckResult);
       setComments(withFactCheck);
     } catch (err) {
       console.warn('Comment fact-check request failed:', err);
-      const cleared = updateCommentFactCheck(newComment.id, { status: 'ERROR' });
+      const cleared = updateCommentFactCheck(commentId, { status: 'ERROR' });
       setComments(cleared);
     }
+  };
+
+  const handleAddComment = async (pollId: string, text: string) => {
+    if (!currentUser) {
+      sounds.playError();
+      triggerSafetyToast('Please sign in to post public comments on Velgre.');
+      return;
+    }
+    const trimmedText = text.trim();
+    if (!trimmedText) return;
+
+    const userId = currentUser.id || 'guest';
+    const wordCount = trimmedText.split(/\s+/).filter(Boolean).length;
+    const mightContainClaim = trimmedText.length >= 12 && wordCount >= 3;
+
+    const newComment: DbComment = {
+      id: `c-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      poll_id: pollId,
+      user_id: userId,
+      text: trimmedText,
+      created_at: new Date().toISOString(),
+      username: currentUser.username,
+      avatar: currentUser.avatar,
+      fact_check: mightContainClaim ? { status: 'PENDING' } : undefined
+    };
+
+    const updated = saveComment(newComment);
+    setComments(updated);
+    sounds.playPunchyCTA();
+    addHistoryItem('TRANSMITTED COMMENT', `Posted comment on arena stream ID: ${pollId}.`);
+
+    await runCommentFactCheck(newComment.id, pollId, trimmedText);
+  };
+
+  const handleRetryFactCheck = async (commentId: string) => {
+    const target = comments.find(c => c.id === commentId);
+    if (!target) return;
+    sounds.playTick();
+    const pending = updateCommentFactCheck(commentId, { status: 'PENDING' });
+    setComments(pending);
+    await runCommentFactCheck(target.id, target.poll_id, target.text);
+  };
+
+  const handleDeleteComment = (commentId: string) => {
+    const target = comments.find(c => c.id === commentId);
+    if (!target) return;
+    sounds.playTick();
+    const updated = deleteComment(commentId);
+    setComments(updated);
+    addHistoryItem('DELETED COMMENT', `Removed comment from stream ID: ${target.poll_id}.`);
   };
 
   // Handle Spotlight Matchup Vote Injection
@@ -2787,6 +2809,8 @@ export default function App() {
         onUnfollow={handleUnfollow}
         comments={comments}
         onAddComment={handleAddComment}
+        onDeleteComment={handleDeleteComment}
+        onRetryFactCheck={handleRetryFactCheck}
         onTransmitPoll={handleTransmitPollTrigger}
         onDeletePoll={handleDeletePoll}
         viewMode={viewMode}
@@ -2838,6 +2862,8 @@ export default function App() {
         onUnfollow={handleUnfollow}
         comments={comments}
         onAddComment={handleAddComment}
+        onDeleteComment={handleDeleteComment}
+        onRetryFactCheck={handleRetryFactCheck}
         onTransmitPoll={handleTransmitPollTrigger}
         onDeletePoll={handleDeletePoll}
         viewMode={viewMode}

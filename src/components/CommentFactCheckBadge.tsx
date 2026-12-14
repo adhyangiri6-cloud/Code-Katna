@@ -9,11 +9,13 @@ import {
   ExternalLink,
   Loader2,
   ShieldCheck,
+  RefreshCw,
 } from 'lucide-react';
 import { FactCheckResult } from '../types';
 
 interface CommentFactCheckBadgeProps {
   factCheck?: FactCheckResult;
+  onRetry?: () => void;
 }
 
 function isSafeExternalUrl(uri: string): boolean {
@@ -25,11 +27,29 @@ function isSafeExternalUrl(uri: string): boolean {
   }
 }
 
-export default function CommentFactCheckBadge({ factCheck }: CommentFactCheckBadgeProps) {
+export default function CommentFactCheckBadge({ factCheck, onRetry }: CommentFactCheckBadgeProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  if (!factCheck || factCheck.status === 'SKIPPED' || factCheck.status === 'ERROR') {
+  if (!factCheck || factCheck.status === 'SKIPPED') {
     return null;
+  }
+
+  if (factCheck.status === 'ERROR') {
+    return (
+      <div className="mt-1.5 inline-flex items-center gap-1.5 text-[10px] font-semibold text-gray-400">
+        <span>Fact-check unavailable</span>
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex items-center gap-0.5 text-pink-500 hover:text-pink-600 font-bold cursor-pointer"
+          >
+            <RefreshCw className="w-2.5 h-2.5" />
+            <span>Retry</span>
+          </button>
+        )}
+      </div>
+    );
   }
 
   if (factCheck.status === 'PENDING') {
