@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Poll, DbComment, DbFollow } from '../types';
 import { sounds } from './SoundManager';
 import { getPollLikes, getUserLikedPolls, togglePollLike } from '../lib/dataStorage';
+import CommentFactCheckBadge from './CommentFactCheckBadge';
 import { 
   Radio, 
   Users, 
@@ -25,6 +26,8 @@ import {
   Instagram,
   Sword,
   Shield,
+  ShieldCheck,
+  MapPin,
   Zap
 } from 'lucide-react';
 
@@ -435,8 +438,16 @@ export default function LivePollingGrid({
                     </p>
                   </div>
 
-                  <div className="truncate text-left text-[10px] font-bold text-gray-800 border-t border-pink-100/70 pt-2">
-                    {poll.title}
+                  <div className="border-t border-pink-100/70 pt-2 space-y-0.5">
+                    <div className="truncate text-left text-[10px] font-bold text-gray-800">
+                      {poll.title}
+                    </div>
+                    {poll.verified_location?.verified && (
+                      <div className="flex items-center gap-1 text-[9px] font-bold text-emerald-700 truncate">
+                        <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
+                        <span className="truncate">{poll.verified_location.placeName}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -545,6 +556,21 @@ export default function LivePollingGrid({
                       <p className="font-mono text-[8px] text-pink-400 font-bold uppercase tracking-widest mt-0.5">
                         🌸 {animeConfig.rank}
                       </p>
+                      {poll.verified_location?.verified && (
+                        <div
+                          className="mt-1 inline-flex items-center gap-1.5 flex-wrap"
+                          title={`GPS verified within ${poll.verified_location.distanceKm.toFixed(1)} km${poll.verified_location.exifMatched ? ' • Photo EXIF matched' : ''}`}
+                        >
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-gray-700 bg-white/90 border border-pink-100 rounded-full px-2 py-0.5">
+                            <MapPin className="w-3 h-3 text-pink-500 shrink-0" />
+                            <span className="truncate max-w-[160px]">{poll.verified_location.placeName}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[9px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">
+                            <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
+                            <span>Location Verified</span>
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -997,6 +1023,7 @@ export default function LivePollingGrid({
                                       <p className="text-xs text-gray-700 leading-relaxed break-words font-medium">
                                         {comment.text}
                                       </p>
+                                      <CommentFactCheckBadge factCheck={comment.fact_check} />
                                     </div>
                                   </div>
                                 );

@@ -21,6 +21,18 @@ export interface PollOption {
   votes: number;
 }
 
+export interface VerifiedLocation {
+  placeName: string;
+  formattedAddress?: string;
+  placeId?: string;
+  distanceKm: number;
+  exifChecked: boolean;
+  exifMatched?: boolean;
+  exifDistanceKm?: number;
+  verified: boolean;
+  verifiedAt: string;
+}
+
 export interface Poll {
   id: string;
   title: string;
@@ -44,6 +56,7 @@ export interface Poll {
   media_url?: string;
   guidelines_accepted?: boolean;
   author_avatar?: string;
+  verified_location?: VerifiedLocation;
 }
 
 export interface HistoryItem {
@@ -106,6 +119,18 @@ export interface PremiumRequest {
   target_email: string; // 'adhyangiri6@gmail.com'
 }
 
+export interface FactCheckSource {
+  title: string;
+  uri: string;
+}
+
+export interface FactCheckResult {
+  status: 'PENDING' | 'SKIPPED' | 'VERIFIED' | 'FALSE_MISLEADING' | 'LACKS_EVIDENCE' | 'ERROR';
+  explanation?: string;
+  sources?: FactCheckSource[];
+  checkedAt?: string;
+}
+
 export interface DbComment {
   id: string;
   poll_id: string;
@@ -114,6 +139,7 @@ export interface DbComment {
   created_at: string;
   username?: string;
   avatar?: string;
+  fact_check?: FactCheckResult;
 }
 
 export interface DbFollow {

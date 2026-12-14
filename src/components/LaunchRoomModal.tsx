@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Poll, PollOption, User } from '../types';
+import { Poll, PollOption, User, VerifiedLocation } from '../types';
 import { sounds } from './SoundManager';
 import { saveCustomPost } from '../lib/dataStorage';
+import LocationPinPicker from './LocationPinPicker';
 import { 
   X, 
   Plus, 
@@ -67,9 +68,10 @@ interface LaunchRoomModalProps {
   onAddPoll: (poll: Poll) => void;
   currentUser: User | null;
   polls: Poll[];
+  onShowToastError?: (message: string) => void;
 }
 
-export default function LaunchRoomModal({ isOpen, onClose, onAddPoll, currentUser, polls }: LaunchRoomModalProps) {
+export default function LaunchRoomModal({ isOpen, onClose, onAddPoll, currentUser, polls, onShowToastError }: LaunchRoomModalProps) {
   const [postType, setPostType] = useState<'POLL' | 'PHOTO' | 'VIDEO'>('POLL');
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<'POP-CULTURE' | 'CLASSROOM' | 'TOURNAMENT'>('POP-CULTURE');
@@ -77,6 +79,9 @@ export default function LaunchRoomModal({ isOpen, onClose, onAddPoll, currentUse
   const [hostName, setHostName] = useState('');
   const [options, setOptions] = useState<string[]>(['', '']);
   const [mediaUrl, setMediaUrl] = useState('');
+  const [uploadedImageFile, setUploadedImageFile] = useState<File | null>(null);
+  const [verifiedLocation, setVerifiedLocation] = useState<VerifiedLocation | null>(null);
+  const [locationBlockedReason, setLocationBlockedReason] = useState<string | null>(null);
   const [guidelinesAccepted, setGuidelinesAccepted] = useState(false);
   const [errors, setErrors] = useState<string | null>(null);
   const [isPriority, setIsPriority] = useState(false);
@@ -163,6 +168,12 @@ export default function LaunchRoomModal({ isOpen, onClose, onAddPoll, currentUse
       return;
     }
 
+    if (file.type.startsWith('image/')) {
+      setUploadedImageFile(file);
+    } else {
+      setUploadedImageFile(null);
+    }
+
     const reader = new FileReader();
     reader.onloadend = () => {
       setMediaUrl(reader.result as string);
@@ -174,6 +185,14 @@ export default function LaunchRoomModal({ isOpen, onClose, onAddPoll, currentUse
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrors(null);
+
+    // Anti-Spoofing Location Verification Gate
+    if (locationBlockedReason) {
+      setErrors(locationBlockedReason);
+      onShowToastError?.(locationBlockedReason);
+      sounds.playError();
+      return;
+    }
 
     // Safety Covenant Check
     if (!guidelinesAccepted) {
@@ -259,7 +278,8 @@ export default function LaunchRoomModal({ isOpen, onClose, onAddPoll, currentUse
       media_type: postType === 'PHOTO' ? 'IMAGE' : postType === 'VIDEO' ? 'VIDEO' : 'NONE',
       media_url: mediaUrl.trim() || undefined,
       guidelines_accepted: true,
-      author_avatar: currentUser?.avatar_url || currentUser?.avatar
+      author_avatar: currentUser?.avatar_url || currentUser?.avatar,
+      verified_location: verifiedLocation || undefined
     };
 
     // Save permanently to storage
@@ -276,6 +296,9 @@ export default function LaunchRoomModal({ isOpen, onClose, onAddPoll, currentUse
     setHostName('');
     setOptions(['', '']);
     setMediaUrl('');
+    setUploadedImageFile(null);
+    setVerifiedLocation(null);
+    setLocationBlockedReason(null);
     setGuidelinesAccepted(false);
     setIsPriority(false);
     setIsSpotlight(false);
@@ -435,7 +458,10 @@ export default function LaunchRoomModal({ isOpen, onClose, onAddPoll, currentUse
                     {mediaUrl && (
                       <button
                         type="button"
-                        onClick={() => setMediaUrl('')}
+                        onClick={() => {
+                          setMediaUrl('');
+                          setUploadedImageFile(null);
+                        }}
                         className="px-2 py-1 bg-gray-200 border border-black text-gray-700 text-xs font-mono font-bold hover:bg-rose-500 hover:text-white transition-all"
                       >
                         CLEAR
@@ -589,6 +615,17 @@ export default function LaunchRoomModal({ isOpen, onClose, onAddPoll, currentUse
                   ))}
                 </div>
               </div>
+
+              {/* Anti-Spoofing Verified Location Pin */}
+              <LocationPinPicker
+                uploadedImageFile={uploadedImageFile}
+                verifiedLocation={verifiedLocation}
+                onVerifiedLocationChange={setVerifiedLocation}
+                onBlockedStateChange={setLocationBlockedReason}
+                onShowToastError={(msg) => {
+                  onShowToastError?.(msg);
+                }}
+              />
 
               {/* Comments toggle */}
               <div className="bg-gray-50 border border-gray-200 p-3 flex items-center justify-between">

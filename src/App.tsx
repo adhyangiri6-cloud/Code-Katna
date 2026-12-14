@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Matchup, Poll, User, UserPreferences, HistoryItem, DbComment, DbFollow, PremiumRequest } from './types';
+import { Matchup, Poll, User, UserPreferences, HistoryItem, DbComment, DbFollow, PremiumRequest, FactCheckResult } from './types';
 import { sounds } from './components/SoundManager';
 import CyberGrid from './components/CyberGrid';
 import ActiveBracketSpotlight from './components/ActiveBracketSpotlight';
@@ -27,6 +27,7 @@ import {
   saveMatchupVote,
   loadComments,
   saveComment,
+  updateCommentFactCheck,
   getPollLikes,
   getStoredProfiles,
   saveUserProfile,
@@ -54,7 +55,9 @@ import {
   Monitor,
   Bell,
   MessageSquare,
-  Heart
+  Heart,
+  ShieldAlert,
+  X
 } from 'lucide-react';
 
 const memoryStorage: Record<string, string> = {};
@@ -96,6 +99,24 @@ export default function App() {
   
   // Screen shake state for fight impact
   const [isShaking, setIsShaking] = useState(false);
+
+  // Google Maps Platform demo-key quota notice & Trust/Safety error toast
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+  const [safetyToast, setSafetyToast] = useState<{ id: number; message: string } | null>(null);
+
+  useEffect(() => {
+    const onQuota = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', onQuota);
+    return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
+  }, []);
+
+  const triggerSafetyToast = (message: string) => {
+    const toastId = Date.now();
+    setSafetyToast({ id: toastId, message });
+    window.setTimeout(() => {
+      setSafetyToast((prev) => (prev && prev.id === toastId ? null : prev));
+    }, 6500);
+  };
 
   // Active view filters ('ALL' | 'POP-CULTURE' | 'CLASSROOM')
   const [activeCategoryFilter, setActiveCategoryFilter] = useState<'ALL' | 'POP-CULTURE' | 'CLASSROOM' | 'TOURNAMENT'>('ALL');
@@ -1830,24 +1851,78 @@ export default function App() {
   const handleAddComment = async (pollId: string, text: string) => {
     if (!currentUser) {
       sounds.playError();
-      alert("PLEASE SECURE LOG-IN ACCESS TO TRANSMIT PUBLIC COMMENTS.");
+      triggerSafetyToast('Please sign in to post public comments on Velgre.');
       return;
     }
+    const trimmedText = text.trim();
+    if (!trimmedText) return;
+
     const userId = currentUser.id || 'guest';
+    const wordCount = trimmedText.split(/\s+/).filter(Boolean).length;
+    const mightContainClaim = trimmedText.length >= 14 && wordCount >= 3;
+
     const newComment: DbComment = {
       id: `c-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       poll_id: pollId,
       user_id: userId,
-      text: text.trim(),
+      text: trimmedText,
       created_at: new Date().toISOString(),
       username: currentUser.username,
-      avatar: currentUser.avatar
+      avatar: currentUser.avatar,
+      fact_check: mightContainClaim ? { status: 'PENDING' } : undefined
     };
 
     const updated = saveComment(newComment);
     setComments(updated);
     sounds.playPunchyCTA();
     addHistoryItem('TRANSMITTED COMMENT', `Posted comment on arena stream ID: ${pollId}.`);
+
+    // Run backend AI fact-checker asynchronously with post caption context
+    const parentPoll = polls.find(p => p.id === pollId);
+    const postCaption = parentPoll
+      ? [parentPoll.title, parentPoll.description].filter(Boolean).join(' — ')
+      : '';
+
+    try {
+      const response = await fetch('/api/fact-check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          commentText: trimmedText,
+          postCaption
+        })
+      });
+
+      if (!response.ok) {
+        const cleared = updateCommentFactCheck(newComment.id, { status: 'ERROR' });
+        setComments(cleared);
+        return;
+      }
+
+      const data = (await response.json()) as {
+        status?: FactCheckResult['status'];
+        skipped?: boolean;
+        explanation?: string;
+        sources?: { title: string; uri: string }[];
+        checkedAt?: string;
+      };
+
+      const factCheckResult: FactCheckResult = data.skipped || data.status === 'SKIPPED'
+        ? { status: 'SKIPPED', checkedAt: data.checkedAt }
+        : {
+            status: data.status || 'LACKS_EVIDENCE',
+            explanation: data.explanation,
+            sources: Array.isArray(data.sources) ? data.sources : [],
+            checkedAt: data.checkedAt
+          };
+
+      const withFactCheck = updateCommentFactCheck(newComment.id, factCheckResult);
+      setComments(withFactCheck);
+    } catch (err) {
+      console.warn('Comment fact-check request failed:', err);
+      const cleared = updateCommentFactCheck(newComment.id, { status: 'ERROR' });
+      setComments(cleared);
+    }
   };
 
   // Handle Spotlight Matchup Vote Injection
@@ -2142,6 +2217,52 @@ export default function App() {
 
       {/* Immersive Background effects */}
       <CyberGrid />
+
+      {/* Google Maps Platform Case A Quota Notice */}
+      {gmpQuotaExceeded && (
+        <div role="status" className="sticky top-0 z-50 bg-amber-50 border-b border-amber-300 text-amber-950 px-4 py-2 text-xs flex items-center justify-between gap-4">
+          <span>
+            Google Maps demo key daily limit reached. Map features resume when the quota resets, or switch to your own Google Cloud project key.
+          </span>
+          <button type="button" onClick={() => setGmpQuotaExceeded(false)} aria-label="Dismiss" className="underline shrink-0">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Trust & Safety Error Toast (Anti-Spoofing Location & Moderation Alerts) */}
+      <AnimatePresence>
+        {safetyToast && (
+          <motion.div
+            key={safetyToast.id}
+            initial={{ opacity: 0, y: -24, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -20, scale: 0.95 }}
+            role="alert"
+            className="fixed top-4 right-4 z-[120] max-w-sm bg-white/95 backdrop-blur-md border-2 border-rose-300 shadow-[0_12px_36px_rgba(244,63,94,0.25)] rounded-2xl p-3.5 flex items-start gap-2.5 text-rose-950"
+          >
+            <div className="w-8 h-8 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+              <ShieldAlert className="w-4 h-4" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-extrabold text-rose-700">
+                Location &amp; Safety Alert
+              </p>
+              <p className="text-[11px] font-medium text-gray-700 leading-snug mt-0.5">
+                {safetyToast.message}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSafetyToast(null)}
+              aria-label="Dismiss alert"
+              className="text-gray-400 hover:text-rose-600 p-1 rounded-full cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* FIXED RETRO TICKER MARQUEE AT VERY TOP */}
       <div className="w-full bg-gradient-to-r from-pink-500 via-rose-400 to-pink-500 text-white py-1.5 overflow-hidden whitespace-nowrap z-40 select-none shadow-xs font-bold text-xs relative">
@@ -2802,6 +2923,7 @@ export default function App() {
         onAddPoll={handleAddPoll}
         currentUser={currentUser}
         polls={polls}
+        onShowToastError={triggerSafetyToast}
       />
 
       {/* 6. SECURITY OPERATOR AUTH PROFILE SIDE PANEL */}

@@ -302,6 +302,25 @@ export function saveComment(comment: DbComment): DbComment[] {
   return updated;
 }
 
+export function updateCommentFactCheck(
+  commentId: string,
+  factCheck: DbComment['fact_check']
+): DbComment[] {
+  const current = loadComments();
+  const updated = current.map(c =>
+    c.id === commentId ? { ...c, fact_check: factCheck } : c
+  );
+  try {
+    localStorage.setItem(COMMENTS_KEY, JSON.stringify(updated));
+    window.dispatchEvent(
+      new CustomEvent('vote-arena-comments-updated', { detail: { commentId, factCheck } })
+    );
+  } catch (e) {
+    console.warn('Failed to update comment fact-check in localStorage:', e);
+  }
+  return updated;
+}
+
 // ----------------------------------------------------
 // 5. COMBAT COMMS / DIRECT & SQUAD MESSAGES PERSISTENCE
 // ----------------------------------------------------
