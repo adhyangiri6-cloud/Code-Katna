@@ -186,8 +186,11 @@ export default function CyberAuthProfile({
       
       setSuccess('📬 VERIFICATION PROTOCOL SENT: Please open your email inbox and click the confirmation link before attempting to login!');
     } catch (err: any) {
-      console.error('Sign up error:', err);
-      setError(err.message || 'REGISTRATION PROTOCOL INTERRUPTED.');
+      const msg = String(err?.message || 'Registration failed. Please try again.');
+      if (!/already registered|invalid|password|email/i.test(msg)) {
+        console.warn('Sign up issue:', msg);
+      }
+      setError(msg);
       sounds.playError();
     } finally {
       setIsSubmitting(false);
@@ -215,7 +218,7 @@ export default function CyberAuthProfile({
         let userToUse = null;
         try {
           // Attempt real Supabase sign in first
-          const { data, error: signInError } = await supabase.auth.signInWithPassword({
+          const { data } = await supabase.auth.signInWithPassword({
             email: targetEmail,
             password,
           });
@@ -291,11 +294,16 @@ export default function CyberAuthProfile({
       });
 
       if (signInError) {
-        const errMsg = signInError.message.toLowerCase();
+        const errMsg = (signInError.message || '').toLowerCase();
         if (!isAdmin && (errMsg.includes('confirm') || errMsg.includes('verified') || errMsg.includes('verification') || errMsg.includes('unverified'))) {
-          throw new Error('❌ ACCESS DENIED: Email protocol unverified. Check your inbox.');
+          setError('Email not verified yet. Please check your inbox for the confirmation link.');
+        } else if (errMsg.includes('invalid login credentials') || errMsg.includes('invalid_credentials')) {
+          setError('Invalid email or password. Double-check your credentials or switch to Sign Up to create a new account.');
+        } else {
+          setError(signInError.message || 'Unable to sign in. Please check your email and password.');
         }
-        throw signInError;
+        sounds.playError();
+        return;
       }
 
       if (data?.session) {
@@ -307,7 +315,9 @@ export default function CyberAuthProfile({
           try {
             localStorage.removeItem('codekatana_user');
           } catch (e) {}
-          throw new Error('❌ ACCESS DENIED: Email protocol unverified. Check your inbox.');
+          setError('Email not verified yet. Please check your inbox for the confirmation link.');
+          sounds.playError();
+          return;
         }
 
         try {
@@ -342,14 +352,18 @@ export default function CyberAuthProfile({
         }, 500);
       }
     } catch (err: any) {
-      console.error('Login error:', err);
-      const errMsg = err.message || '';
+      const errMsg = String(err?.message || '');
       const targetEmail = email.trim();
       const isAdmin = targetEmail.toLowerCase() === 'adhyangiri6@gmail.com';
+      if (!errMsg.toLowerCase().includes('invalid login credentials')) {
+        console.warn('Login issue:', errMsg);
+      }
       if (!isAdmin && (errMsg.includes('CONFIRM YOUR EMAIL') || errMsg.toLowerCase().includes('confirm') || errMsg.toLowerCase().includes('verification') || errMsg.toLowerCase().includes('unverified'))) {
-        setError('❌ ACCESS DENIED: Email protocol unverified. Check your inbox.');
+        setError('Email not verified yet. Please check your inbox for the confirmation link.');
+      } else if (errMsg.toLowerCase().includes('invalid login credentials')) {
+        setError('Invalid email or password. Double-check your credentials or switch to Sign Up to create a new account.');
       } else {
-        setError(err.message || 'DECRYPTION KEY INCORRECT. ACCESS DENIED.');
+        setError(errMsg || 'Unable to sign in. Please check your email and password.');
       }
       sounds.playError();
     } finally {
